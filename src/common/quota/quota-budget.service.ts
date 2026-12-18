@@ -137,6 +137,24 @@ export class QuotaBudgetService {
       this.policies.set(policy.resource, policy);
     }
     this.tierLimits = { ...DEFAULT_TIER_LIMITS };
+
+    if (!this.redis && this.isProduction()) {
+      this.logger.warn(
+        "QuotaBudgetService is running without Redis in production; " +
+          "falling back to per-instance in-memory quota state. " +
+          "Quotas will not be shared across replicas.",
+      );
+    }
+  }
+
+  /** True when running in a production environment. */
+  private isProduction(): boolean {
+    const env = (
+      this.config?.get<string>("NODE_ENV") ??
+      process.env.NODE_ENV ??
+      ""
+    ).toLowerCase();
+    return env === "production";
   }
 
   /**
@@ -470,6 +488,11 @@ export class QuotaBudgetService {
           "Redis quota increment failed, falling back to memory",
         );
       }
+    } else if (this.isProduction()) {
+      this.logger.warn(
+        "QuotaBudgetService increment using in-memory fallback in production; " +
+          "quota state is not shared across replicas.",
+      );
     }
 
     return this.memIncrement(key, cost, windowMs);
@@ -494,8 +517,7 @@ export class QuotaBudgetService {
       try {
         const pipeline = this.redis.pipeline();
         pipeline.incrby(this.redisKey(key), cost);
-        pipeline.ptl();
-        i;
+        pipeline.pttl(this.redisKey(key));
         const results = (await pipeline.exec()) as [
           [null, number],
           [null, number],
@@ -512,6 +534,11 @@ export class QuotaBudgetService {
           "Redis monthly increment failed, falling back to memory",
         );
       }
+    } else if (this.isProduction()) {
+      this.logger.warn(
+        "QuotaBudgetService monthly increment using in-memory fallback in production; " +
+          "quota state is not shared across replicas.",
+      );
     }
 
     return this.memIncrement(key, cost, resetAt.getTime() - Date.now()).total;
@@ -615,7 +642,7 @@ export class QuotaBudgetService {
 
   private maybeCleanMemStore(now: number): void {
     if (this.memStore.size < 500 && now - this.lastMemCleanup < 60_000) return;
-    for (const [i, v] of this.memStore.entries()) {
+    for (const [k, v] of this.memStore.entries()) {
       if (v.resetAt <= now) this.memStore.delete(k);
     }
     this.lastMemCleanup = now;
