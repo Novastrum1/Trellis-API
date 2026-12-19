@@ -14,8 +14,6 @@ export type { ErrorResponse } from "./errors/app.exception";
 // Guards
 export { RolesGuard } from "./guard/roles.guard";
 export { KycGuard } from "./guard/kyc.guard";
-export { ThrottlerUserIpGuard } from "./guard/throttler.guard";
-export { QuotaGuard } from "./guard/quota.guard";
 export { NonceGuard } from "./guard/nonce.guard";
 
 // RBAC

@@ -77,7 +77,6 @@ export class QuotaGuard implements CanActivate {
         "state will not be shared across replicas. Configure REDIS_URL.",
     );
   }
-=======
 
   private async getRedisClient(): Promise<RedisClientType | null> {
     if (this.redisClient?.isOpen) {
